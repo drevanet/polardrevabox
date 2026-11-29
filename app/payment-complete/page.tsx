@@ -47,7 +47,7 @@ export default function Activated() {
               </p>
 
               <a
-                href="https://wa.me/447541095459?text=Hi"
+                href="https://wa.me/17095063920?text=Hi"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex w-full sm:w-auto items-center justify-center gap-2 sm:gap-3 rounded-lg sm:rounded-xl bg-[#25D366] px-5 py-3 sm:px-6 sm:py-4 text-sm sm:text-base font-bold text-white shadow-lg shadow-green-500/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#1fbd5b] hover:shadow-xl sm:min-w-[260px]"
