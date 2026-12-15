@@ -46,7 +46,7 @@ export default function Activated() {
                 Click the button below to send us Hi.
               </p>
 
-              <a
+           <a
                 href="https://wa.me/17095063920?text=Hi"
                 target="_blank"
                 rel="noopener noreferrer"

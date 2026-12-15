@@ -109,7 +109,7 @@ export default function SubscriptionPage() {
       } else {
         // UK, Canada, United States and Other use
         // the Unlimited Biweekly Polar package.
-        window.location.assign("/api/polar/checkout?plan=biweekly");
+        window.location.assign("/api/polar/checkout?plan=yearly");
       }
     } catch (err) {
       console.error("Signup error:", err);
