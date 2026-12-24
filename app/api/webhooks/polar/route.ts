@@ -18,6 +18,16 @@ const allowedEvents = [
   "subscription.past_due",
 ];
 
+function getValidId(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   const secret = process.env.POLAR_WEBHOOK_SECRET;
 
@@ -80,7 +90,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Identify the subscription plan.
+    // 3. Identify subscription plan using Polar product IDs.
     const productPlans: Record<string, string> = {};
 
     if (process.env.POLAR_PRODUCT_MONTHLY) {
@@ -116,22 +126,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 4. Collect all possible Prisma user IDs from Polar.
-    const possibleIds = [
+    // 4. Identify the correct Revabox account.
+    //
+    // Checkout explicitly sends:
+    // external_customer_id: session.user.id
+    //
+    // Therefore, this is the primary account identifier.
+    // The other values are fallbacks only.
+
+    const userId = getValidId(
       d.external_customer_id,
       d.metadata?.userId,
-      d.customer?.external_id,
-    ]
-      .filter(
-        (id: unknown): id is string =>
-          typeof id === "string" && id.trim().length > 0
-      )
-      .map((id: string) => id.trim());
+      d.customer?.external_id
+    );
 
-    // Remove duplicate IDs.
-    const uniqueIds = Array.from(new Set(possibleIds));
-
-    if (uniqueIds.length === 0) {
+    if (!userId) {
       console.error("No external customer ID found:", {
         subscriptionId: d.id,
         customerId: d.customer_id,
@@ -146,12 +155,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 5. Check every candidate against the actual database.
-    const matchingUsers = await prisma.user.findMany({
+    console.log("Looking up Revabox account:", {
+      subscriptionId: d.id,
+      selectedUserId: userId,
+      hasExternalCustomerId: !!d.external_customer_id,
+      hasMetadataUserId: !!d.metadata?.userId,
+      hasCustomerExternalId: !!d.customer?.external_id,
+    });
+
+    // 5. Find exactly one account using the selected ID.
+    const user = await prisma.user.findUnique({
       where: {
-        id: {
-          in: uniqueIds,
-        },
+        id: userId,
       },
       select: {
         id: true,
@@ -159,39 +174,20 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Avoid accidentally assigning a subscription to the wrong user.
-    if (matchingUsers.length > 1) {
-      console.error("Conflicting Polar customer IDs:", {
+    if (!user) {
+      console.error("No Revabox account matches Polar customer ID:", {
         subscriptionId: d.id,
-        candidateIds: uniqueIds,
-        matchedUserIds: matchingUsers.map((user) => user.id),
+        selectedUserId: userId,
       });
 
       return NextResponse.json(
         {
           error:
-            "Multiple accounts match the Polar customer IDs. Manual verification is required.",
-        },
-        { status: 409 }
-      );
-    }
-
-    if (matchingUsers.length === 0) {
-      console.error("No RevaBox account matches Polar customer IDs:", {
-        subscriptionId: d.id,
-        candidateIds: uniqueIds,
-      });
-
-      return NextResponse.json(
-        {
-          error:
-            "No RevaBox account matches this Polar external customer ID. Please start a new checkout using your correct account.",
+            "No Revabox account matches this Polar customer ID. Please verify the account used during checkout.",
         },
         { status: 404 }
       );
     }
-
-    const user = matchingUsers[0];
 
     // 6. Map Polar events to subscription statuses.
     const statuses: Record<string, string> = {
@@ -218,7 +214,7 @@ export async function POST(req: NextRequest) {
     const customerId =
       d.customer_id ?? d.customer?.id ?? null;
 
-    // 8. Save subscription to PostgreSQL.
+    // 8. Save subscription to Neon PostgreSQL.
     await prisma.subscription.upsert({
       where: {
         userId: user.id,
@@ -247,7 +243,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    console.log("RevaBox subscription updated successfully:", {
+    console.log("Revabox subscription updated successfully:", {
       userId: user.id,
       email: user.email,
       plan,
